@@ -1,4 +1,4 @@
-const CACHE_NAME = 'campusaura-v1.50.2'
+const CACHE_NAME = 'campusaura-v1.51.0'
 const CACHE_PREFIX = 'campusaura-'
 const ASSETS = [
   './',
@@ -120,6 +120,9 @@ self.addEventListener('activate', (event) => {
 })
 
 self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') {
+    self.skipWaiting()
+  }
   if (event.data?.type === 'CAMPUSAURA_GET_VERSION') {
     event.source?.postMessage({ type: 'CAMPUSAURA_VERSION', version: CACHE_NAME })
   }
@@ -129,6 +132,21 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return
   const requestUrl = new URL(event.request.url)
   if (requestUrl.origin !== self.location.origin) return
+
+  const pathname = requestUrl.pathname
+  const dynamicAsset = /\/(?:admin|student|provider|auth|register|verify|reset-password|account-frozen|frozen-account-settings)\.html$/.test(pathname)
+    || /\/(?:css\/(?:admin|provider|auth|rebuild)\.css|js\/(?:admin|dashboard-settings|dashboard-nav|provider|student|auth|pwa)\.js|sw\.js)$/.test(pathname)
+
+  if (dynamicAsset) {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => cacheResponse(event.request, response))
+        .catch(() => caches.open(CACHE_NAME).then((cache) =>
+          cache.match(event.request).then((cached) => cached || cache.match('./offline.html'))
+        ))
+    )
+    return
+  }
 
   if (event.request.mode === 'navigate') {
     event.respondWith(

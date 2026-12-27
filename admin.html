@@ -52,7 +52,7 @@
         <div class="admin-profile-avatar" id="adminAvatar">AD</div>
         <div>
           <div class="admin-profile-name" id="adminName">Administrator</div>
-          <div class="admin-profile-sub">Campus team</div>
+          <div class="admin-profile-sub" id="adminProfileSub">Admin team</div>
         </div>
       </div>
       <div class="admin-drawer-heading">
@@ -132,11 +132,16 @@
 
       <section class="admin-panel" id="panel-users" role="tabpanel" aria-labelledby="admin-tab-users" aria-hidden="true" tabindex="0">
         <div class="admin-panel-head"><div><span class="admin-kicker">People</span><h1>Users and verification</h1><p class="section-subtitle">Review identity documents, check account access, and freeze or reactivate accounts.</p></div></div>
+        <nav class="admin-view-tabs" role="tablist" aria-label="User views">
+          <button class="admin-view-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="users-view-directory" data-admin-view-tab="directory">Directory</button>
+          <button class="admin-view-tab" type="button" role="tab" aria-selected="false" aria-controls="users-view-export" data-admin-view-tab="export" tabindex="-1">Export users</button>
+        </nav>
         <div class="admin-role-grid">
           <div class="admin-role-card"><span>Students</span><strong id="userCountStudents">0</strong><small>Registered accounts</small></div>
           <div class="admin-role-card"><span>Providers</span><strong id="userCountProviders">0</strong><small>Approved or pending</small></div>
           <div class="admin-role-card"><span>Pending review</span><strong id="userCountPending">0</strong><small>Awaiting a decision</small></div>
         </div>
+        <section class="admin-view-panel" id="users-view-export" role="tabpanel" data-admin-view-panel="export" hidden>
         <details class="admin-card user-export-card admin-disclosure">
           <summary class="admin-disclosure-summary">
             <span><span class="admin-card-label">Optional tools</span><strong id="userExportTitle">Build or export a people list</strong></span>
@@ -186,6 +191,8 @@
             <table class="admin-table"><thead id="userListPreviewHead"></thead><tbody id="userListPreviewBody"></tbody></table>
           </div>
         </details>
+        </section>
+        <section class="admin-view-panel" id="users-view-directory" role="tabpanel" data-admin-view-panel="directory">
         <section class="admin-card user-directory-card" aria-labelledby="userDirectoryTitle">
           <div class="admin-card-head"><div><span class="admin-card-label">Account directory</span><h2 id="userDirectoryTitle">Registered users</h2><p class="user-directory-note">Search and filter accounts to review identity, verification, and access.</p></div></div>
           <div class="admin-directory-toolbar">
@@ -215,6 +222,7 @@
             </table>
           </div>
         </section>
+        </section>
       </section>
 
       <section class="admin-panel" id="panel-analytics" role="tabpanel" aria-labelledby="admin-tab-analytics" aria-hidden="true" tabindex="0">
@@ -234,6 +242,12 @@
         </div>
         <p id="analyticsStatus" class="analytics-status" role="status" aria-live="polite">Loading analytics…</p>
         <p class="analytics-definition-note">Listing views count opened listing details; they are not total website page views. Contact clicks count taps on a listing’s contact link.</p>
+        <nav class="admin-view-tabs" role="tablist" aria-label="Analytics views">
+          <button class="admin-view-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="analytics-view-overview" data-admin-view-tab="overview">Overview</button>
+          <button class="admin-view-tab" type="button" role="tab" aria-selected="false" aria-controls="analytics-view-trends" data-admin-view-tab="trends" tabindex="-1">Trends</button>
+          <button class="admin-view-tab" type="button" role="tab" aria-selected="false" aria-controls="analytics-view-performance" data-admin-view-tab="performance" tabindex="-1">Listing performance</button>
+        </nav>
+        <section class="admin-view-panel" id="analytics-view-overview" role="tabpanel" data-admin-view-panel="overview">
         <div class="analytics-primary-grid" aria-live="polite">
           <article class="analytics-primary-card"><span>New sign-ups</span><strong id="analyticsNewUsers">—</strong><small>In the selected period</small></article>
           <article class="analytics-primary-card analytics-primary-card-teal"><span>Published listings</span><strong id="analyticsListings">—</strong><small>Available on CampusAura</small></article>
@@ -258,6 +272,8 @@
             </dl>
           </section>
         </div>
+        </section>
+        <section class="admin-view-panel" id="analytics-view-trends" role="tabpanel" data-admin-view-panel="trends" hidden>
         <div class="analytics-trend-grid">
           <section class="admin-card analytics-chart-card" aria-labelledby="analyticsSignupsTitle">
             <div class="admin-card-head"><div><span class="admin-card-label">Account growth</span><h2 id="analyticsSignupsTitle">Sign-ups over time</h2><p class="analytics-chart-hint">Daily totals · grouped by week for 90-day view</p></div></div>
@@ -273,6 +289,8 @@
             <p id="analyticsEngagementEmpty" class="admin-empty-copy" hidden>No listing activity in this period.</p>
           </section>
         </div>
+        </section>
+        <section class="admin-view-panel" id="analytics-view-performance" role="tabpanel" data-admin-view-panel="performance" hidden>
         <div class="admin-card analytics-listing-card">
           <div class="admin-card-head"><div><span class="admin-card-label">Listing performance</span><h2>Most viewed published listings</h2></div></div>
           <div class="admin-table-wrap">
@@ -282,10 +300,19 @@
             </table>
           </div>
         </div>
+        </section>
       </section>
 
       <section class="admin-panel" id="panel-settings" role="tabpanel" aria-labelledby="admin-tab-settings" aria-hidden="true" tabindex="0">
         <div class="admin-panel-head"><div><span class="admin-kicker">Configuration</span><h1>Admin settings</h1><p class="section-subtitle">Manage platform details, announcements, maintenance, and security oversight.</p></div></div>
+        <nav class="admin-view-tabs" role="tablist" aria-label="Settings views">
+          <button class="admin-view-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="settings-view-platform" data-admin-view-tab="platform">Platform</button>
+          <button class="admin-view-tab" type="button" role="tab" aria-selected="false" aria-controls="settings-view-access" data-admin-view-tab="access" tabindex="-1">Access</button>
+          <button class="admin-view-tab" type="button" role="tab" aria-selected="false" aria-controls="settings-view-announcements" data-admin-view-tab="announcements" tabindex="-1">Announcements</button>
+          <button class="admin-view-tab" type="button" role="tab" aria-selected="false" aria-controls="settings-view-audit" data-admin-view-tab="audit" tabindex="-1">Audit log</button>
+          <button class="admin-view-tab" type="button" role="tab" aria-selected="false" aria-controls="settings-view-operations" data-admin-view-tab="operations" tabindex="-1">Operations</button>
+        </nav>
+        <section class="admin-view-panel" id="settings-view-platform" role="tabpanel" data-admin-view-panel="platform">
         <div class="admin-settings-grid">
           <form id="platformSettingsForm" class="admin-card dashboard-settings-form">
             <span class="admin-card-label">Platform setup</span><h2>Platform name and contact details</h2>
@@ -312,6 +339,9 @@
               <button class="admin-quick-action" type="button" data-tab-target="review">Review verification and listings</button>
             </div>
           </div>
+        </div>
+        </section>
+        <section class="admin-view-panel" id="settings-view-access" role="tabpanel" data-admin-view-panel="access" hidden>
           <section class="admin-card dashboard-settings-form">
             <div class="admin-card-head"><div><span class="admin-card-label">Access control</span><h2>Administrator permissions</h2><p class="section-subtitle">Grant or remove administrator access. The last administrator and your own access are protected.</p></div></div>
             <form id="adminAccessForm" class="dashboard-settings-grid">
@@ -323,8 +353,8 @@
               <table class="admin-table"><thead><tr><th>Administrator</th><th>Email</th><th>Access</th></tr></thead><tbody id="adminAdministratorsTable"></tbody></table>
             </div>
           </section>
-        </div>
-
+        </section>
+        <section class="admin-view-panel" id="settings-view-announcements" role="tabpanel" data-admin-view-panel="announcements" hidden>
         <form id="platformAnnouncementForm" class="admin-card dashboard-settings-form">
           <div class="admin-card-head"><div><span class="admin-card-label">Communications</span><h2>Platform announcements</h2></div></div>
           <div class="dashboard-settings-grid">
@@ -340,14 +370,22 @@
             <table class="admin-table"><thead><tr><th>Announcement</th><th>Schedule</th><th>Status</th><th>Actions</th></tr></thead><tbody id="platformAnnouncementsTable"></tbody></table>
           </div>
         </form>
-
+        </section>
+        <section class="admin-view-panel" id="settings-view-audit" role="tabpanel" data-admin-view-panel="audit" hidden>
         <section class="admin-card">
           <div class="admin-card-head"><div><span class="admin-card-label">Security</span><h2>Audit log</h2><p class="section-subtitle">Recent administrator changes. Sensitive field values are not stored in this log.</p></div></div>
-          <div class="admin-table-wrap">
-            <table class="admin-table"><thead><tr><th>When</th><th>Administrator</th><th>Action</th><th>Area</th><th>Changed fields</th></tr></thead><tbody id="adminAuditLogsTable"></tbody></table>
+          <div class="admin-audit-toolbar">
+            <label class="admin-audit-search">Search activity
+              <input id="adminAuditSearch" type="search" placeholder="Administrator, action, or area">
+            </label>
+            <label class="admin-audit-filter">Area
+              <select id="adminAuditArea"><option value="all">All areas</option></select>
+            </label>
           </div>
+          <div id="adminAuditLogsTable" class="admin-audit-list" aria-live="polite"></div>
         </section>
-
+        </section>
+        <section class="admin-view-panel" id="settings-view-operations" role="tabpanel" data-admin-view-panel="operations" hidden>
         <section class="admin-card">
           <div class="admin-card-head"><div><span class="admin-card-label">Operations</span><h2>Maintenance and integrations</h2><p class="section-subtitle">Check the database connection and Resend sender configuration without exposing credentials.</p></div><button id="checkIntegrationsBtn" class="admin-quick-action" type="button">Check integrations</button></div>
           <div class="admin-health-row"><span>Supabase database</span><strong id="settingsSupabaseStatus">Checking…</strong></div>
@@ -355,17 +393,19 @@
           <div class="admin-health-row"><span>Sender configuration</span><strong id="settingsSenderStatus">Not checked</strong></div>
           <p id="integrationStatus" class="dashboard-settings-status" role="status" aria-live="polite"></p>
         </section>
+        </section>
       </section>
 
       <!-- Accommodations -->
       <section class="admin-panel" id="panel-accommodations" role="tabpanel" aria-labelledby="admin-tab-accommodations" aria-hidden="true" tabindex="0">
         <div class="admin-panel-head">
           <div><h1>Accommodations</h1><p class="section-subtitle">Manage student housing listings.</p></div>
-          <details class="admin-create-disclosure" data-create-form="accommodation">
-            <summary class="admin-quick-action">Add accommodation</summary>
-          </details>
         </div>
-
+        <nav class="admin-view-tabs" role="tablist" aria-label="Accommodation views">
+          <button class="admin-view-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="accommodations-view-all" data-admin-view-tab="all">All listings</button>
+          <button class="admin-view-tab" type="button" role="tab" aria-selected="false" aria-controls="accommodations-view-add" data-admin-view-tab="add" tabindex="-1">Add property</button>
+        </nav>
+        <section class="admin-view-panel" id="accommodations-view-add" role="tabpanel" data-admin-view-panel="add" hidden>
         <form class="admin-form modern-admin-form" id="formAccom">
           <div class="admin-form-grid">
             <label class="admin-form-field"><span>Title</span><input type="text" id="accomTitle" placeholder="e.g. Cedar House Studio" required></label>
@@ -382,6 +422,9 @@
             <label class="admin-form-field"><span>Transport details</span><input type="text" id="adminAccomTransport" maxlength="300" placeholder="Routes, shuttle, etc."></label>
             <label class="admin-form-field"><span>Utilities included</span><input type="text" id="adminAccomUtilities" placeholder="Water, electricity, internet"></label>
             <label class="admin-form-field"><span>Amenities</span><input type="text" id="adminAccomAmenities" placeholder="Wi-Fi, laundry, parking"></label>
+            <label class="admin-form-field"><span>Property owner name</span><input type="text" id="adminAccomOwnerName" maxlength="180" placeholder="e.g. Mr. Mulenga"></label>
+            <label class="admin-form-field"><span>Property owner phone</span><input type="tel" id="adminAccomOwnerPhone" maxlength="40" placeholder="e.g. +260 97 123 4567"></label>
+            <label class="admin-form-field"><span>Property owner email</span><input type="email" id="adminAccomOwnerEmail" maxlength="254" placeholder="owner@example.com"></label>
             <div class="admin-image-upload admin-span" data-admin-image-picker="accom">
               <input type="file" id="accomImages" accept="image/jpeg,image/png,image/webp" multiple hidden>
               <button class="admin-image-dropzone" type="button" aria-controls="accomImages"><strong>Add accommodation photos</strong><span>Choose or drop up to 10 JPG, PNG, or WebP images · 5 MB max each</span></button>
@@ -393,7 +436,8 @@
             <button type="submit" class="btn btn-primary">Publish listing</button>
           </div>
         </form>
-
+        </section>
+        <section class="admin-view-panel" id="accommodations-view-all" role="tabpanel" data-admin-view-panel="all">
         <section class="admin-card admin-directory-card" aria-labelledby="accommodationDirectoryTitle">
           <div class="admin-directory-card-head"><div><span class="admin-card-label">Accommodation inventory</span><h2 id="accommodationDirectoryTitle">All listings</h2></div><p class="admin-directory-count" id="accommodationDirectoryCount" aria-live="polite"></p></div>
           <div class="admin-directory-toolbar admin-listing-toolbar">
@@ -407,11 +451,12 @@
           <div class="admin-table-wrap">
             <table class="admin-table admin-listing-table">
               <thead>
-                <tr><th>Reference</th><th>Title</th><th>Location</th><th>Price</th><th>Status</th><th></th></tr>
+                <tr><th>Reference</th><th>Title</th><th>Status</th><th>Actions</th></tr>
               </thead>
               <tbody id="accomTable"></tbody>
             </table>
           </div>
+        </section>
         </section>
       </section>
 
@@ -419,11 +464,12 @@
       <section class="admin-panel" id="panel-marketplace" role="tabpanel" aria-labelledby="admin-tab-marketplace" aria-hidden="true" tabindex="0">
         <div class="admin-panel-head">
           <div><h1>Marketplace</h1><p class="section-subtitle">Manage buy &amp; sell items.</p></div>
-          <details class="admin-create-disclosure" data-create-form="marketplace">
-            <summary class="admin-quick-action">Add marketplace item</summary>
-          </details>
         </div>
-
+        <nav class="admin-view-tabs" role="tablist" aria-label="Marketplace views">
+          <button class="admin-view-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="marketplace-view-all" data-admin-view-tab="all">All items</button>
+          <button class="admin-view-tab" type="button" role="tab" aria-selected="false" aria-controls="marketplace-view-add" data-admin-view-tab="add" tabindex="-1">Add item</button>
+        </nav>
+        <section class="admin-view-panel" id="marketplace-view-add" role="tabpanel" data-admin-view-panel="add" hidden>
         <form class="admin-form modern-admin-form" id="formMarket">
           <div class="admin-form-grid">
             <label class="admin-form-field"><span>Title</span><input type="text" id="marketTitle" placeholder="e.g. Chemistry 101 notes" required></label>
@@ -453,7 +499,8 @@
             <button type="submit" class="btn btn-primary">List item</button>
           </div>
         </form>
-
+        </section>
+        <section class="admin-view-panel" id="marketplace-view-all" role="tabpanel" data-admin-view-panel="all">
         <section class="admin-card admin-directory-card" aria-labelledby="marketplaceDirectoryTitle">
           <div class="admin-directory-card-head"><div><span class="admin-card-label">Marketplace inventory</span><h2 id="marketplaceDirectoryTitle">All items</h2></div><p class="admin-directory-count" id="marketplaceDirectoryCount" aria-live="polite"></p></div>
           <div class="admin-directory-toolbar admin-listing-toolbar">
@@ -470,11 +517,12 @@
           <div class="admin-table-wrap">
             <table class="admin-table admin-listing-table">
               <thead>
-                <tr><th>Reference</th><th>Title</th><th>Category</th><th>Seller</th><th>Price</th><th>Status</th><th></th></tr>
+                <tr><th>Reference</th><th>Title</th><th>Status</th><th>Actions</th></tr>
               </thead>
               <tbody id="marketTable"></tbody>
             </table>
           </div>
+        </section>
         </section>
       </section>
 
@@ -482,11 +530,12 @@
       <section class="admin-panel" id="panel-events" role="tabpanel" aria-labelledby="admin-tab-events" aria-hidden="true" tabindex="0">
         <div class="admin-panel-head">
           <div><h1>Events</h1><p class="section-subtitle">Manage campus events.</p></div>
-          <details class="admin-create-disclosure" data-create-form="events">
-            <summary class="admin-quick-action">Add event</summary>
-          </details>
         </div>
-
+        <nav class="admin-view-tabs" role="tablist" aria-label="Event views">
+          <button class="admin-view-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="events-view-all" data-admin-view-tab="all">All events</button>
+          <button class="admin-view-tab" type="button" role="tab" aria-selected="false" aria-controls="events-view-add" data-admin-view-tab="add" tabindex="-1">Add event</button>
+        </nav>
+        <section class="admin-view-panel" id="events-view-add" role="tabpanel" data-admin-view-panel="add" hidden>
         <form class="admin-form modern-admin-form" id="formEvent">
           <div class="admin-form-grid">
             <label class="admin-form-field"><span>Title</span><input type="text" id="eventTitle" placeholder="e.g. Startup Mixer" required></label>
@@ -505,7 +554,8 @@
             <button type="submit" class="btn btn-primary">Publish event</button>
           </div>
         </form>
-
+        </section>
+        <section class="admin-view-panel" id="events-view-all" role="tabpanel" data-admin-view-panel="all">
         <section class="admin-card admin-directory-card" aria-labelledby="eventsDirectoryTitle">
           <div class="admin-directory-card-head"><div><span class="admin-card-label">Campus calendar</span><h2 id="eventsDirectoryTitle">All events</h2></div><p class="admin-directory-count" id="eventsDirectoryCount" aria-live="polite"></p></div>
           <div class="admin-directory-toolbar admin-listing-toolbar">
@@ -519,11 +569,12 @@
           <div class="admin-table-wrap">
             <table class="admin-table admin-listing-table">
               <thead>
-                <tr><th>Title</th><th>Date</th><th>Location</th><th>Organizer</th><th>Status</th><th>Actions</th></tr>
+                <tr><th>Title</th><th>Status</th><th>Actions</th></tr>
               </thead>
               <tbody id="eventTable"></tbody>
             </table>
           </div>
+        </section>
         </section>
       </section>
 
@@ -654,6 +705,9 @@
           <label class="admin-form-field"><span>Transport details</span><input id="adminEditAccomTransport" type="text" maxlength="300"></label>
           <label class="admin-form-field"><span>Utilities included</span><input id="adminEditAccomUtilities" type="text" placeholder="Water, electricity, internet"></label>
           <label class="admin-form-field"><span>Amenities</span><input id="adminEditAccomAmenities" type="text" placeholder="Wi-Fi, laundry, parking"></label>
+          <label class="admin-form-field"><span>Property owner name</span><input id="adminEditAccomOwnerName" type="text" maxlength="180"></label>
+          <label class="admin-form-field"><span>Property owner phone</span><input id="adminEditAccomOwnerPhone" type="tel" maxlength="40"></label>
+          <label class="admin-form-field"><span>Property owner email</span><input id="adminEditAccomOwnerEmail" type="email" maxlength="254"></label>
           <label class="admin-form-field admin-span"><span>Description</span><textarea id="adminEditAccomDescription" rows="4" maxlength="5000"></textarea></label>
         </div>
         <p class="admin-accommodation-edit-note">Existing photos are kept unchanged when saving these property details.</p>

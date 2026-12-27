@@ -78,6 +78,16 @@
 
     <!-- Main Content -->
     <main class="admin-main">
+      <aside class="provider-connection-alert" id="providerAnalyticsAlert" role="alert" aria-live="assertive" hidden>
+        <div class="provider-connection-alert-icon" aria-hidden="true">!</div>
+        <div class="provider-connection-alert-copy">
+          <strong id="providerAnalyticsAlertTitle">Live analytics disconnected</strong>
+          <p id="providerAnalyticsAlertMessage">Changes and analytics may stop updating until the connection is restored.</p>
+          <small id="providerAnalyticsAlertDetail"></small>
+        </div>
+        <button class="provider-connection-alert-retry" id="providerAnalyticsRetry" type="button">Reload dashboard</button>
+        <button class="provider-connection-alert-dismiss" id="providerAnalyticsDismiss" type="button" aria-label="Dismiss live analytics warning">×</button>
+      </aside>
       <section class="admin-card provider-approval-banner" id="providerApprovalBanner" hidden aria-live="polite">
         <span class="provider-kicker">Provider approval</span>
         <h2 id="providerApprovalTitle">Your dashboard is read-only</h2>
@@ -180,7 +190,8 @@
         <!-- Listing type toggle -->
         <div class="provider-workspace-head">
           <div><span class="provider-kicker">Your listings and events</span><p>Manage only the sections enabled for your account.</p></div>
-          <div class="provider-type-toggle" role="tablist" aria-orientation="horizontal" aria-label="Inventory type">
+          <p class="provider-section-access-feedback" id="providerSectionAccessFeedback" role="status"></p>
+          <div class="provider-type-toggle admin-view-tabs" role="tablist" aria-orientation="horizontal" aria-label="Inventory type">
             <button class="type-btn active" id="provider-inventory-accommodation" data-feed="accommodation" data-provider-section="accommodation" role="tab" tabindex="0" aria-selected="true" aria-controls="feed-accommodation">Properties</button>
             <button class="type-btn" id="provider-inventory-marketplace" data-feed="marketplace" data-provider-section="marketplace" role="tab" tabindex="-1" aria-selected="false" aria-controls="feed-marketplace">Products &amp; services</button>
             <button class="type-btn" id="provider-inventory-events" data-feed="events" data-provider-section="events" role="tab" tabindex="-1" aria-selected="false" aria-controls="feed-events">Events</button>
@@ -299,6 +310,11 @@
         </div>
 
         <div class="provider-feed" id="feed-events" role="tabpanel" aria-labelledby="provider-inventory-events" aria-hidden="true" tabindex="0" style="display:none">
+          <div class="provider-scope-notice" id="eventsScopeNotice" hidden>
+            <strong>Event organizer access is not enabled</strong>
+            <p>Your account is approved for a different section. Contact an administrator if you need access to events.</p>
+            <a href="contact.html">Contact CampusAura</a>
+          </div>
           <form class="admin-form" id="formEvent">
             <h3>Submit a campus event</h3>
             <div class="admin-form-grid">
@@ -503,6 +519,12 @@
               <option value="service">Service</option>
             </select>
           </label>
+        </div>
+        <div id="providerEditEventFields" hidden>
+          <label>Event date and time<input id="providerEditEventDate" type="datetime-local" required></label>
+          <label>Location<input id="providerEditEventLocation" type="text" maxlength="180" required></label>
+          <label>Organizer name<input id="providerEditEventOrganizer" type="text" maxlength="120" required></label>
+          <label>Event type<select id="providerEditEventType"><option value="social">Social</option><option value="career">Career</option><option value="academic">Academic</option></select></label>
         </div>
         <label>Price (K)<input id="providerEditPrice" type="number" min="0" step="0.01" required></label>
         <label>Description<textarea id="providerEditDescription" rows="4" maxlength="5000"></textarea></label>
