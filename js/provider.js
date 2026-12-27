@@ -24,6 +24,35 @@
     element.style.color = isError ? 'var(--danger)' : ''
   }
 
+  function showAnalyticsConnectionAlert(status, error) {
+    const alert = document.getElementById('providerAnalyticsAlert')
+    const message = document.getElementById('providerAnalyticsAlertMessage')
+    const detail = document.getElementById('providerAnalyticsAlertDetail')
+    if (!alert || !message || !detail) return
+
+    message.textContent = 'Your saved listings are safe, but live updates may be delayed or paused.'
+    const technicalMessage = error?.message || ''
+    const socketCode = technicalMessage.match(/(?:socket closed:\s*)?(\d{4})/i)?.[1]
+    detail.textContent = socketCode === '1006'
+      ? 'The browser closed the live connection unexpectedly (socket code 1006). Reload to reconnect.'
+      : technicalMessage
+        ? `Technical detail: ${technicalMessage}`
+        : `Connection status: ${status || 'disconnected'}`
+    alert.hidden = false
+  }
+
+  function hideAnalyticsConnectionAlert() {
+    const alert = document.getElementById('providerAnalyticsAlert')
+    if (alert) alert.hidden = true
+  }
+
+  function setupAnalyticsConnectionAlert() {
+    const retry = document.getElementById('providerAnalyticsRetry')
+    const dismiss = document.getElementById('providerAnalyticsDismiss')
+    retry?.addEventListener('click', () => window.location.reload())
+    dismiss?.addEventListener('click', hideAnalyticsConnectionAlert)
+  }
+
   function formatPrice(value) {
     return `K${Number(value || 0).toLocaleString()}`
   }
@@ -264,20 +293,29 @@
   }
 
   async function loadData(user) {
-    const [accommodations, marketplace, events, analytics] = await Promise.all([
-      client.from('accommodations').select('*').eq('owner_id', user.id).order('created_at', { ascending: false }),
-      client.from('marketplace_items').select('*').eq('seller_id', user.id).order('created_at', { ascending: false }),
-      client.from('events').select('*').eq('organizer_id', user.id).order('event_date', { ascending: true }),
-      client.rpc('get_provider_listing_analytics')
-    ])
-    if (accommodations.error || marketplace.error || events.error || analytics.error) {
-      throw accommodations.error || marketplace.error || events.error || analytics.error
+    const queries = [
+      ['accommodations', client.from('accommodations').select('*').eq('owner_id', user.id).order('created_at', { ascending: false })],
+      ['marketplace', client.from('marketplace_items').select('*').eq('seller_id', user.id).order('created_at', { ascending: false })],
+      ['events', client.from('events').select('*').eq('organizer_id', user.id).order('event_date', { ascending: true })],
+      ['analytics', client.rpc('get_provider_listing_analytics')]
+    ]
+    const failedSections = []
+    await Promise.all(queries.map(async ([section, query]) => {
+      try {
+        const { data, error } = await query
+        if (error) throw error
+        if (section === 'accommodations') state.accommodations = data || []
+        if (section === 'marketplace') state.marketplace = data || []
+        if (section === 'events') state.events = data || []
+        if (section === 'analytics') state.analytics = data || []
+      } catch (error) {
+        failedSections.push(section)
+        console.error(`Could not load provider ${section}:`, error)
+      }
+    }))
+    if (failedSections.length) {
+      setMessage(`Some provider sections could not load: ${failedSections.join(', ')}. Check Supabase migrations and policies.`, true)
     }
-    state.accommodations = accommodations.data || []
-    state.marketplace = marketplace.data || []
-    state.events = events.data || []
-    state.services = []
-    state.analytics = analytics.data || []
   }
 
   function render() {
@@ -368,11 +406,11 @@
     document.getElementById('providerEventTable').innerHTML = state.events.map(item => {
       const eventDate = new Date(item.event_date)
       const formattedDate = Number.isNaN(eventDate.getTime()) ? 'Date unavailable' : eventDate.toLocaleString()
-      const status = item.status === 'draft' ? 'Pending review' : item.status
+      const status = item.status === 'draft' || item.status === 'pending' ? 'Pending review' : item.status
       return `<tr><td><strong>${escapeHtml(item.title)}</strong><br><span class="muted small">${escapeHtml(item.description || '')}</span></td>
         <td>${escapeHtml(formattedDate)}</td><td>${escapeHtml(item.organizer_name || '')}</td>
         <td><span class="status-pill status-${escapeHtml(item.status)}">${escapeHtml(status)}</span></td>
-        <td>${providerApproved ? `<button class="admin-delete" type="button" data-kind="event" data-id="${escapeHtml(item.id)}" aria-label="Delete ${escapeHtml(item.title)}">Delete</button>` : ''}</td></tr>`
+        <td>${providerApproved ? `<button class="provider-edit" type="button" data-edit-kind="event" data-id="${escapeHtml(item.id)}">Edit</button><button class="admin-delete" type="button" data-kind="event" data-id="${escapeHtml(item.id)}" aria-label="Delete ${escapeHtml(item.title)}">Delete</button>` : ''}</td></tr>`
     }).join('') || '<tr><td colspan="5" class="admin-recent-empty">Your events will appear here. Use the form above to submit one.</td></tr>'
 
     document.getElementById('overviewInquiries').textContent = totalInquiries
@@ -388,6 +426,7 @@
     setupImagePicker('event')
     document.getElementById('formAccom').addEventListener('submit', async event => {
       event.preventDefault()
+      if (!event.target.reportValidity()) return
       const button = event.target.querySelector('button[type="submit"]')
       let uploads = []
       button.disabled = true
@@ -431,6 +470,7 @@
 
     document.getElementById('formMarket').addEventListener('submit', async event => {
       event.preventDefault()
+      if (!event.target.reportValidity()) return
       const button = event.target.querySelector('button[type="submit"]')
       let uploads = []
       button.disabled = true
@@ -466,6 +506,7 @@
 
     document.getElementById('formEvent').addEventListener('submit', async event => {
       event.preventDefault()
+      if (!event.target.reportValidity()) return
       const button = event.target.querySelector('button[type="submit"]')
       const eventDate = new Date(document.getElementById('providerEventDate').value)
       if (Number.isNaN(eventDate.getTime())) {
@@ -600,12 +641,12 @@
       const editButton = event.target.closest('[data-edit-kind]')
       if (editButton) {
         const kind = editButton.dataset.editKind
-        const section = kind === 'accommodation' ? 'accommodation' : 'marketplace'
+        const section = kind === 'accommodation' ? 'accommodation' : kind === 'marketplace' ? 'marketplace' : 'events'
         if (!providerApproved || !canManageSection(section)) {
           setMessage('Your account is not approved to edit this listing.', true)
           return
         }
-        const items = kind === 'accommodation' ? state.accommodations : state.marketplace
+        const items = kind === 'accommodation' ? state.accommodations : kind === 'marketplace' ? state.marketplace : state.events
         const item = items.find(listing => listing.id === editButton.dataset.id)
         if (!item) {
           setMessage('Could not find that listing. Refresh the dashboard and try again.', true)
@@ -614,7 +655,11 @@
 
         form.dataset.kind = kind
         form.dataset.id = item.id
-        document.getElementById('providerEditTitle').textContent = kind === 'accommodation' ? 'Edit accommodation' : 'Edit product or service'
+        document.getElementById('providerEditTitle').textContent = kind === 'accommodation'
+          ? 'Edit accommodation'
+          : kind === 'marketplace'
+            ? 'Edit product or service'
+            : 'Edit campus event'
         document.getElementById('providerEditName').value = item.title || ''
         document.getElementById('providerEditLocation').value = item.location || ''
         document.getElementById('providerEditRoomType').value = item.room_type || 'Other'
@@ -633,11 +678,27 @@
         document.getElementById('providerEditSeller').value = item.seller_display_name || ''
         document.getElementById('providerEditCategory').value = item.category || 'Other'
         document.getElementById('providerEditType').value = item.listing_type || 'product'
+        const eventDate = item.event_date ? new Date(item.event_date) : null
+        if (eventDate && Number.isFinite(eventDate.getTime())) {
+          eventDate.setMinutes(eventDate.getMinutes() - eventDate.getTimezoneOffset())
+          document.getElementById('providerEditEventDate').value = eventDate.toISOString().slice(0, 16)
+        } else {
+          document.getElementById('providerEditEventDate').value = ''
+        }
+        document.getElementById('providerEditEventLocation').value = item.location || ''
+        document.getElementById('providerEditEventOrganizer').value = item.organizer_name || ''
+        document.getElementById('providerEditEventType').value = item.event_type || 'social'
         document.getElementById('providerEditAccommodationFields').hidden = kind !== 'accommodation'
         document.getElementById('providerEditMarketplaceFields').hidden = kind !== 'marketplace'
+        document.getElementById('providerEditEventFields').hidden = kind !== 'event'
         document.getElementById('providerEditLocation').required = kind === 'accommodation'
         document.getElementById('providerEditCategory').required = kind === 'marketplace'
+        document.getElementById('providerEditEventDate').required = kind === 'event'
+        document.getElementById('providerEditEventLocation').required = kind === 'event'
+        document.getElementById('providerEditEventOrganizer').required = kind === 'event'
         document.getElementById('providerEditStatus').textContent = ''
+        document.getElementById('providerEditPrice').closest('label').hidden = kind === 'event'
+        document.getElementById('providerEditPrice').required = kind !== 'event'
         returnFocusTarget = editButton
         modal.classList.add('is-open')
         modal.setAttribute('aria-hidden', 'false')
@@ -660,15 +721,16 @@
 
     form.addEventListener('submit', async event => {
       event.preventDefault()
+      if (!form.reportValidity()) return
       const kind = form.dataset.kind
-      const table = kind === 'accommodation' ? 'accommodations' : 'marketplace_items'
-      const ownerColumn = kind === 'accommodation' ? 'owner_id' : 'seller_id'
+      const table = kind === 'accommodation' ? 'accommodations' : kind === 'marketplace' ? 'marketplace_items' : 'events'
+      const ownerColumn = kind === 'accommodation' ? 'owner_id' : kind === 'marketplace' ? 'seller_id' : 'organizer_id'
       const updates = {
         title: document.getElementById('providerEditName').value.trim(),
-        price: Number(document.getElementById('providerEditPrice').value),
         description: document.getElementById('providerEditDescription').value.trim()
       }
       if (kind === 'accommodation') {
+        updates.price = Number(document.getElementById('providerEditPrice').value)
         updates.location = document.getElementById('providerEditLocation').value.trim()
         updates.room_type = document.getElementById('providerEditRoomType').value
         updates.distance_km = document.getElementById('providerEditDistance').value === '' ? null : Number(document.getElementById('providerEditDistance').value)
@@ -681,10 +743,18 @@
         updates.transport_details = document.getElementById('providerEditTransport').value.trim()
         updates.utilities_included = document.getElementById('providerEditUtilities').value.split(',').map(value => value.trim()).filter(Boolean)
         updates.amenities = document.getElementById('providerEditAmenities').value.split(',').map(value => value.trim()).filter(Boolean)
-      } else {
+      } else if (kind === 'marketplace') {
+        updates.price = Number(document.getElementById('providerEditPrice').value)
         updates.seller_display_name = document.getElementById('providerEditSeller').value.trim() || null
         updates.category = document.getElementById('providerEditCategory').value
         updates.listing_type = document.getElementById('providerEditType').value
+      } else {
+        const eventDate = new Date(document.getElementById('providerEditEventDate').value)
+        if (Number.isNaN(eventDate.getTime())) throw new Error('Enter a valid event date and time.')
+        updates.event_date = eventDate.toISOString()
+        updates.location = document.getElementById('providerEditEventLocation').value.trim()
+        updates.organizer_name = document.getElementById('providerEditEventOrganizer').value.trim()
+        updates.event_type = document.getElementById('providerEditEventType').value
       }
 
       const submit = form.querySelector('button[type="submit"]')
@@ -717,7 +787,13 @@
     const signOutBtn = document.getElementById('signOutBtn')
     if (!signOutBtn) return
     signOutBtn.addEventListener('click', async () => {
-      await client.auth.signOut()
+      signOutBtn.disabled = true
+      const { error } = await client.auth.signOut()
+      if (error) {
+        signOutBtn.disabled = false
+        setMessage(`Could not sign out: ${error.message}`, true)
+        return
+      }
       window.location.href = 'auth.html'
     })
   }
@@ -854,16 +930,27 @@
         table: 'analytics_events'
       }, refresh)
       .subscribe((status, error) => {
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          setMessage(`Live analytics connection failed${error?.message ? `: ${error.message}` : '.'}`, true)
+        if (status === 'SUBSCRIBED') {
+          hideAnalyticsConnectionAlert()
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          showAnalyticsConnectionAlert(status, error)
         }
       })
   }
 
   function showPanel(tabName, feedName) {
-    const activeFeedName = tabName === 'listings'
+    let activeFeedName = tabName === 'listings'
       ? feedName || document.querySelector('.type-btn[aria-selected="true"]')?.dataset.feed || ['accommodation', 'marketplace', 'events'].find(canManageSection)
       : null
+    if (tabName === 'listings' && activeFeedName && !canManageSection(activeFeedName)) {
+      const sectionName = {
+        accommodation: 'properties',
+        marketplace: 'products and services',
+        events: 'events'
+      }[activeFeedName]
+      setMessage(`This account does not have access to ${sectionName}. Request the section from a CampusAura administrator.`, true)
+      activeFeedName = ['accommodation', 'marketplace', 'events'].find(canManageSection)
+    }
     const activeTab = [...document.querySelectorAll('.admin-tab')].find(tab =>
       activeFeedName ? tab.dataset.tab === tabName && tab.dataset.feedTarget === activeFeedName : tab.dataset.tab === tabName
     )
@@ -883,7 +970,19 @@
   }
 
   function showFeed(feedName) {
-    if (!canManageSection(feedName)) return
+    if (!canManageSection(feedName)) {
+      document.querySelectorAll('.provider-feed').forEach(feed => {
+        const isActive = feed.id === `feed-${feedName}`
+        feed.style.display = isActive ? 'block' : 'none'
+        feed.setAttribute('aria-hidden', String(!isActive))
+      })
+      document.querySelectorAll('.type-btn').forEach(button => {
+        button.classList.remove('active')
+        button.setAttribute('aria-selected', 'false')
+        button.tabIndex = -1
+      })
+      return
+    }
     document.querySelectorAll('.provider-feed').forEach(feed => {
       const isActive = feed.id === `feed-${feedName}`
       feed.style.display = isActive ? 'block' : 'none'
@@ -938,7 +1037,20 @@
     const getInventoryTabs = () => [...inventoryTabs.querySelectorAll('[role="tab"]')]
 
     getDashboardTabs().forEach(tab => tab.addEventListener('click', () => showPanel(tab.dataset.tab, tab.dataset.feedTarget)))
-    getInventoryTabs().forEach(tab => tab.addEventListener('click', () => showPanel('listings', tab.dataset.feed)))
+    getInventoryTabs().forEach(tab => {
+      tab.addEventListener('click', () => {
+        if (tab.disabled) {
+          const sectionName = {
+            accommodation: 'properties',
+            marketplace: 'products and services',
+            events: 'events'
+          }[tab.dataset.feed]
+          setMessage(`This account does not have access to ${sectionName}. Contact CampusAura support to request access.`, true)
+          return
+        }
+        showPanel('listings', tab.dataset.feed)
+      })
+    })
     setupTabKeyboardNavigation(dashboardTabs, getDashboardTabs, tab => showPanel(tab.dataset.tab, tab.dataset.feedTarget))
     setupTabKeyboardNavigation(inventoryTabs, getInventoryTabs, tab => showPanel('listings', tab.dataset.feed))
 
@@ -979,14 +1091,41 @@
     providerIsAdmin = isAdmin
     providerListingAccess = Array.isArray(profile.provider_listing_access) ? profile.provider_listing_access : null
     document.querySelectorAll('[data-provider-section]').forEach(element => {
-      element.hidden = !canManageSection(element.dataset.providerSection)
+      const allowed = canManageSection(element.dataset.providerSection)
+      if (element.classList.contains('type-btn')) {
+        element.disabled = !allowed
+        element.setAttribute('aria-disabled', String(!allowed))
+        if (!allowed) element.title = 'This section is not enabled for your account'
+      } else {
+        element.hidden = !allowed
+      }
     })
     const canManageAccommodation = canManageSection('accommodation')
     const canManageMarketplace = canManageSection('marketplace')
-    document.getElementById('formAccom').hidden = !canManageAccommodation
+    const canManageEvents = canManageSection('events')
+    document.getElementById('formAccom').hidden = !providerApproved || !canManageAccommodation
     document.getElementById('accommodationScopeNotice').hidden = canManageAccommodation
-    document.getElementById('formMarket').hidden = !canManageMarketplace
+    document.getElementById('formMarket').hidden = !providerApproved || !canManageMarketplace
     document.getElementById('marketplaceScopeNotice').hidden = canManageMarketplace
+    document.getElementById('formEvent').hidden = !providerApproved || !canManageEvents
+    document.getElementById('eventsScopeNotice').hidden = canManageEvents
+    document.getElementById('accomTable').closest('.admin-card').hidden =
+      !providerApproved || !canManageAccommodation
+    document.getElementById('marketTable').closest('.admin-card').hidden =
+      !providerApproved || !canManageMarketplace
+    document.getElementById('providerEventTable').closest('.admin-card').hidden =
+      !providerApproved || !canManageEvents
+    const disabledSectionLabels = [
+      !canManageAccommodation ? 'Properties' : null,
+      !canManageMarketplace ? 'Products & services' : null,
+      !canManageEvents ? 'Events' : null
+    ].filter(Boolean)
+    const accessFeedback = document.getElementById('providerSectionAccessFeedback')
+    if (disabledSectionLabels.length) {
+      accessFeedback.textContent = `Inactive for this account: ${disabledSectionLabels.join(', ')}.`
+    } else {
+      accessFeedback.textContent = 'All section access is enabled for this account.'
+    }
     const verificationBadge = document.getElementById('providerVerificationBadge')
     verificationBadge.textContent = providerApproved
       ? 'Approved'
@@ -1057,6 +1196,7 @@
       }
       setupSignOut()
       setupProviderSettings(session.user, profile)
+      setupAnalyticsConnectionAlert()
       setupRealtime(session.user)
     }
     catch (error) { setMessage(`Could not load provider data: ${error.message}`, true) }

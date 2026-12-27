@@ -52,7 +52,15 @@
   }
 
   function createWhatsappButton() {
-    if (document.body.classList.contains('student-page') || document.querySelector('.whatsapp-fab')) return
+    if (
+      document.body.classList.contains('student-page') ||
+      document.body.classList.contains('provider-page') ||
+      document.body.classList.contains('admin-page')
+    ) {
+      document.querySelectorAll('.whatsapp-fab').forEach(button => button.remove())
+      return
+    }
+    if (document.querySelector('.whatsapp-fab')) return
     const link = document.createElement('a')
     link.className = 'whatsapp-fab'
     link.href = 'https://wa.me/260981637085'

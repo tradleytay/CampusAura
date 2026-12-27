@@ -61,20 +61,31 @@
   }
 
   async function loadData(user) {
-    const [saved, rsvps, listings, accommodations, verification] = await Promise.all([
-      client.from('saved_listings').select('id, accommodation_id, accommodations(id, title, location, price, description)').eq('user_id', user.id),
-      client.from('rsvps').select('id, event_id, events(id, title, event_date, location)').eq('user_id', user.id),
-      client.from('marketplace_items').select('*').eq('seller_id', user.id).order('created_at', { ascending: false }),
-      client.from('accommodations').select('id').eq('status', 'published'),
-      client.from('verification_documents').select('id, status, rejection_reason, created_at').eq('user_id', user.id).eq('requested_role', 'student').order('created_at', { ascending: false }).limit(1)
-    ])
-    const failed = [saved, rsvps, listings, accommodations, verification].find(result => result.error)
-    if (failed) throw failed.error
-    state.saved = saved.data || []
-    state.rsvps = rsvps.data || []
-    state.listings = listings.data || []
-    state.accommodations = accommodations.data || []
-    state.verification = verification.data?.[0] || null
+    const queries = [
+      ['saved', client.from('saved_listings').select('id, accommodation_id, accommodations(id, title, location, price, description)').eq('user_id', user.id)],
+      ['rsvps', client.from('rsvps').select('id, event_id, events(id, title, event_date, location)').eq('user_id', user.id)],
+      ['listings', client.from('marketplace_items').select('*').eq('seller_id', user.id).order('created_at', { ascending: false })],
+      ['accommodations', client.from('accommodations').select('id').eq('status', 'published')],
+      ['verification', client.from('verification_documents').select('id, status, rejection_reason, created_at').eq('user_id', user.id).eq('requested_role', 'student').order('created_at', { ascending: false }).limit(1)]
+    ]
+    const failedSections = []
+    await Promise.all(queries.map(async ([section, query]) => {
+      try {
+        const { data, error } = await query
+        if (error) throw error
+        if (section === 'saved') state.saved = data || []
+        if (section === 'rsvps') state.rsvps = data || []
+        if (section === 'listings') state.listings = data || []
+        if (section === 'accommodations') state.accommodations = data || []
+        if (section === 'verification') state.verification = data?.[0] || null
+      } catch (error) {
+        failedSections.push(section)
+        console.error(`Could not load student ${section}:`, error)
+      }
+    }))
+    if (failedSections.length) {
+      setMessage(`Some dashboard sections could not load: ${failedSections.join(', ')}. Check Supabase migrations and policies.`, true)
+    }
   }
 
   function render() {
@@ -87,6 +98,10 @@
       const date = localCalendarDay(item.events?.event_date)
       return date !== null && date >= today
     }).sort((left, right) => localCalendarDay(left.events?.event_date) - localCalendarDay(right.events?.event_date))
+    const pastRsvps = state.rsvps.filter(item => {
+      const date = localCalendarDay(item.events?.event_date)
+      return date !== null && date < today
+    }).sort((left, right) => localCalendarDay(right.events?.event_date) - localCalendarDay(left.events?.event_date))
     document.getElementById('statRsvps').textContent = upcomingRsvps.length
 
     const savedMarkup = state.saved.map(item => {
@@ -113,9 +128,13 @@
       const event = item.events || {}
       return `<tr><td><strong>${escapeHtml(event.title || 'Campus event')}</strong></td><td>${eventDate(event.event_date)}</td><td>${escapeHtml(event.location || 'Location unavailable')}</td><td><button class="admin-delete" data-action="unrsvp" data-id="${escapeHtml(item.id)}">Cancel booking</button></td></tr>`
     }).join('') || '<tr><td colspan="4" class="admin-recent-empty">No upcoming event bookings. <a href="events.html">Explore campus events</a> to find one.</td></tr>'
+    document.getElementById('pastRsvpTable').innerHTML = pastRsvps.map(item => {
+      const event = item.events || {}
+      return `<tr><td><strong>${escapeHtml(event.title || 'Campus event')}</strong></td><td>${eventDate(event.event_date)}</td><td>${escapeHtml(event.location || 'Location unavailable')}</td></tr>`
+    }).join('') || '<tr><td colspan="3" class="admin-recent-empty">No past event bookings.</td></tr>'
 
     document.getElementById('myListingsTable').innerHTML = state.listings.map(item => {
-      const status = item.status === 'draft' ? 'Pending review' : item.status || 'Unknown'
+      const status = item.status === 'draft' || item.status === 'pending' ? 'Pending review' : item.status || 'Unknown'
       return `<tr><td><strong>${escapeHtml(item.title)}</strong></td><td>${escapeHtml(item.category)}</td><td>${price(item.price)}</td><td><span class="status-pill status-${escapeHtml(item.status || 'unknown')}">${escapeHtml(status)}</span></td><td><div class="student-listing-actions"><button class="student-listing-edit-btn" type="button" data-student-listing-edit="${escapeHtml(item.id)}">Edit</button><button class="admin-delete" type="button" data-action="delete-listing" data-id="${escapeHtml(item.id)}">Delete</button></div></td></tr>`
     }).join('') || '<tr><td colspan="5" class="admin-recent-empty">You have not listed anything yet.</td></tr>'
     renderVerification()
@@ -219,7 +238,11 @@
       const file = document.getElementById('studentIdDocument').files[0]
       const submit = document.getElementById('studentVerificationSubmit')
       const status = document.getElementById('studentVerificationStatus')
-      if (!['application/pdf', 'image/jpeg', 'image/png'].includes(file.type)) {
+      const extension = file.name.split('.').pop()?.toLowerCase()
+      const allowedTypes = ['application/pdf', 'image/jpeg', 'image/png']
+      const allowedExtensions = ['pdf', 'jpg', 'jpeg', 'png']
+      const genericMime = !file.type || file.type === 'application/octet-stream'
+      if ((!allowedTypes.includes(file.type) && !genericMime) || (!allowedTypes.includes(file.type) && genericMime && !allowedExtensions.includes(extension))) {
         status.textContent = 'Student ID must be a PDF, JPG, or PNG file.'
         status.classList.add('is-error')
         return
@@ -276,9 +299,20 @@
       if (!window.confirm(confirmMessage)) return
       const table = action === 'unsave' ? 'saved_listings' : action === 'unrsvp' ? 'rsvps' : 'marketplace_items'
       const ownerColumn = action === 'delete-listing' ? 'seller_id' : 'user_id'
+      button.disabled = true
       const { error } = await client.from(table).delete().eq('id', button.dataset.id).eq(ownerColumn, user.id)
-      if (error) { setMessage(error.message, true); return }
-      await loadData(user); render()
+      if (error) {
+        button.disabled = false
+        setMessage(`Could not complete the action: ${error.message}`, true)
+        return
+      }
+      await loadData(user)
+      render()
+      setMessage(action === 'unsave'
+        ? 'Saved place removed.'
+        : action === 'unrsvp'
+          ? 'Event booking cancelled.'
+          : 'Marketplace listing deleted.')
     })
   }
 
@@ -287,6 +321,8 @@
     const form = document.getElementById('studentListingEditForm')
     if (!modal || !form) return
     let returnFocus = null
+    const getFocusable = () => [...modal.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')]
+      .filter(element => !element.hidden)
     const close = () => {
       modal.classList.remove('is-open')
       modal.setAttribute('aria-hidden', 'true')
@@ -318,11 +354,29 @@
     })
 
     document.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && modal.classList.contains('is-open')) close()
+      if (!modal.classList.contains('is-open')) return
+      if (event.key === 'Escape') {
+        close()
+        return
+      }
+      if (event.key === 'Tab') {
+        const focusable = getFocusable()
+        if (!focusable.length) return
+        const first = focusable[0]
+        const last = focusable[focusable.length - 1]
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault()
+          last.focus()
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault()
+          first.focus()
+        }
+      }
     })
 
     form.addEventListener('submit', async event => {
       event.preventDefault()
+      if (!form.reportValidity()) return
       const submit = form.querySelector('button[type="submit"]')
       const status = document.getElementById('studentListingEditStatus')
       submit.disabled = true
@@ -354,8 +408,94 @@
     const signOutBtn = document.getElementById('signOutBtn')
     if (!signOutBtn) return
     signOutBtn.addEventListener('click', async () => {
-      await client.auth.signOut()
+      signOutBtn.disabled = true
+      const { error } = await client.auth.signOut()
+      if (error) {
+        signOutBtn.disabled = false
+        setMessage(`Could not sign out: ${error.message}`, true)
+        return
+      }
       window.location.href = 'auth.html'
+    })
+  }
+
+  function setupListingCreator(user) {
+    const openButton = document.getElementById('studentListingCreateOpen')
+    const modal = document.getElementById('studentListingCreateModal')
+    const form = document.getElementById('studentListingCreateForm')
+    if (!openButton || !modal || !form) return
+    let returnFocus = null
+    const getFocusable = () => [...modal.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')]
+      .filter(element => !element.hidden)
+    const close = () => {
+      modal.classList.remove('is-open')
+      modal.setAttribute('aria-hidden', 'true')
+      document.body.classList.remove('modal-open')
+      returnFocus?.focus()
+      returnFocus = null
+    }
+
+    openButton.addEventListener('click', () => {
+      returnFocus = openButton
+      form.reset()
+      document.getElementById('studentListingCreateStatus').textContent = ''
+      modal.classList.add('is-open')
+      modal.setAttribute('aria-hidden', 'false')
+      document.body.classList.add('modal-open')
+      document.getElementById('studentListingCreateName').focus()
+    })
+    document.querySelectorAll('[data-student-create-close]').forEach(button => button.addEventListener('click', close))
+    document.addEventListener('keydown', event => {
+      if (!modal.classList.contains('is-open')) return
+      if (event.key === 'Escape') {
+        close()
+        return
+      }
+      if (event.key === 'Tab') {
+        const focusable = getFocusable()
+        if (!focusable.length) return
+        const first = focusable[0]
+        const last = focusable[focusable.length - 1]
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault()
+          last.focus()
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault()
+          first.focus()
+        }
+      }
+    })
+
+    form.addEventListener('submit', async event => {
+      event.preventDefault()
+      if (!form.reportValidity()) return
+      const submit = form.querySelector('button[type="submit"]')
+      const status = document.getElementById('studentListingCreateStatus')
+      submit.disabled = true
+      status.textContent = 'Submitting listing for review…'
+      status.classList.remove('is-error')
+      try {
+        const { error } = await client.from('marketplace_items').insert({
+          seller_id: user.id,
+          title: document.getElementById('studentListingCreateName').value.trim(),
+          category: document.getElementById('studentListingCreateCategory').value,
+          listing_type: document.getElementById('studentListingCreateType').value,
+          price: Number(document.getElementById('studentListingCreatePrice').value),
+          description: document.getElementById('studentListingCreateDescription').value.trim(),
+          image_url: 'images/books.jpeg',
+          status: 'pending'
+        })
+        if (error) throw error
+        await loadData(user)
+        render()
+        setMessage('Listing submitted for review.')
+        close()
+      } catch (error) {
+        status.textContent = `Could not submit listing: ${error.message}`
+        status.classList.add('is-error')
+      } finally {
+        submit.disabled = false
+      }
     })
   }
 
@@ -408,7 +548,7 @@
       .eq('id', session.user.id)
       .single()
 
-    if (profileError || !profile || (profile.role !== 'admin' && profile.role !== 'student')) {
+    if (profileError || !profile || profile.role !== 'student') {
       await client.auth.signOut()
       window.location.href = 'auth.html'
       return
@@ -428,7 +568,7 @@
     if (welcomeHeading) {
       welcomeHeading.textContent = `Welcome back, ${displayName.split(' ')[0]} 👋`
     }
-    try { await loadData(session.user); render(); setupTabs(); setupActions(session.user); setupListingEditor(session.user); setupSettings(session.user, profile); setupSignOut(); scheduleUpcomingRsvpRefresh() }
+    try { await loadData(session.user); render(); setupTabs(); setupActions(session.user); setupListingEditor(session.user); setupListingCreator(session.user); setupSettings(session.user, profile); setupSignOut(); scheduleUpcomingRsvpRefresh() }
     catch (error) { setMessage(`Could not load student data: ${error.message}`, true) }
   }
 

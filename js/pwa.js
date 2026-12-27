@@ -149,10 +149,22 @@
     navigator.serviceWorker.addEventListener('message', (event) => {
       if (event.data?.type === 'CAMPUSAURA_VERSION') handleVersion(event.data.version)
     })
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (latestVersion) window.location.reload()
+    })
     window.addEventListener('load', async () => {
       try {
         const registration = await navigator.serviceWorker.register('./sw.js')
         registration.active?.postMessage({ type: 'CAMPUSAURA_GET_VERSION' })
+        registration.addEventListener('updatefound', () => {
+          const worker = registration.installing
+          worker?.addEventListener('statechange', () => {
+            if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+              registration.waiting?.postMessage({ type: 'CAMPUSAURA_GET_VERSION' })
+              registration.waiting?.postMessage({ type: 'SKIP_WAITING' })
+            }
+          })
+        })
         registration.update().catch((error) => {
           console.warn('CampusAura could not check for PWA updates:', error)
         })

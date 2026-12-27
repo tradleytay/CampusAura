@@ -88,12 +88,68 @@
         .order('created_at', { ascending: false })
         .limit(100)
       if (error) throw error
-      document.getElementById('adminAuditLogsTable').innerHTML = (data || []).map(item => `
-        <tr><td>${escapeHtml(formatDateTime(item.created_at))}</td>
-        <td>${escapeHtml(item.profiles?.full_name || item.profiles?.email || 'Administrator account')}</td>
-        <td>${escapeHtml(item.action)}</td><td>${escapeHtml(item.table_name)}</td>
-        <td>${escapeHtml((item.changed_fields || []).join(', ') || '—')}</td></tr>`).join('')
-        || '<tr><td colspan="5" class="admin-recent-empty">No administrator changes are recorded yet.</td></tr>'
+
+      const logs = data || []
+      const areaSelect = document.getElementById('adminAuditArea')
+      const searchInput = document.getElementById('adminAuditSearch')
+      const container = document.getElementById('adminAuditLogsTable')
+      if (!areaSelect || !searchInput || !container) return
+
+      const areas = [...new Set(logs.map(item => item.table_name || 'General'))].sort((a, b) => a.localeCompare(b))
+      const previousArea = areaSelect.value || 'all'
+      areaSelect.innerHTML = '<option value="all">All areas</option>' + areas
+        .map(area => `<option value="${escapeHtml(area)}">${escapeHtml(area)}</option>`).join('')
+      areaSelect.value = areas.includes(previousArea) ? previousArea : 'all'
+
+      const render = () => {
+        const query = searchInput.value.trim().toLocaleLowerCase()
+        const selectedArea = areaSelect.value
+        const matches = logs.filter(item => {
+          const area = item.table_name || 'General'
+          const actor = item.profiles?.full_name || item.profiles?.email || 'Administrator account'
+          const searchable = [actor, item.action, area, (item.changed_fields || []).join(', ')]
+            .map(value => String(value || '').toLocaleLowerCase())
+            .join(' ')
+          return (selectedArea === 'all' || area === selectedArea) &&
+            (!query || searchable.includes(query))
+        })
+
+        container.innerHTML = matches.map(item => {
+          const actor = item.profiles?.full_name || item.profiles?.email || 'Administrator account'
+          const action = item.action || 'change'
+          const area = item.table_name || 'General'
+          const fields = (item.changed_fields || []).filter(Boolean)
+          const initials = actor.split(/\s+/).filter(Boolean).slice(0, 2)
+            .map(part => part.charAt(0).toUpperCase()).join('')
+          return `
+            <article class="admin-audit-item">
+              <span class="admin-audit-avatar" aria-hidden="true">${escapeHtml(initials || 'AD')}</span>
+              <div class="admin-audit-summary">
+                <div class="admin-audit-head">
+                  <strong>${escapeHtml(actor)}</strong>
+                  <time datetime="${escapeHtml(item.created_at || '')}">${escapeHtml(formatDateTime(item.created_at))}</time>
+                </div>
+                <div class="admin-audit-meta">
+                  <span class="admin-audit-action">${escapeHtml(action)}</span>
+                  <span class="admin-audit-area">${escapeHtml(area)}</span>
+                </div>
+                ${fields.length
+                  ? `<div class="admin-audit-fields">${fields.map(field => `<span>${escapeHtml(field)}</span>`).join('')}</div>`
+                  : '<div class="admin-audit-fields"><span>No field details</span></div>'}
+              </div>
+            </article>
+          `
+        }).join('') || `
+          <div class="admin-audit-empty">
+            <strong>No matching audit activity</strong>
+            <span>Try another search or area filter.</span>
+          </div>
+        `
+      }
+
+      searchInput.oninput = render
+      areaSelect.onchange = render
+      render()
     }
 
     async function loadAdministrators() {

@@ -1,7 +1,7 @@
 // Admin dashboard backed by Supabase.
 (function () {
   const client = window.campusAuraSupabase
-  const state = { accommodations: [], marketplace: [], events: [], messages: [], outbox: [], profiles: [], verification: [], analytics: null }
+  const state = { accommodations: [], marketplace: [], events: [], messages: [], outbox: [], profiles: [], verification: [], analytics: null, readMessageIds: new Set() }
   const adminImageSelections = { accom: [], market: [], event: [] }
   const maxAdminImages = 10
   const maxAdminImageSize = 5 * 1024 * 1024
@@ -584,22 +584,30 @@
       const topic = String(item.topic || 'General').trim() || 'General'
       const timestamp = formatMessageTimestamp(item.created_at)
       const email = String(item.email || '').replace(/[\r\n]/g, '').trim()
+      const preview = String(item.message || '').replace(/\s+/g, ' ').trim()
+      const isUnread = !state.readMessageIds.has(String(item.id))
       return `
-        <article class="admin-message admin-inbox-message">
-          <div class="admin-message-head">
-            <div class="admin-message-sender">
-              <strong class="admin-message-name">${escapeHtml(item.name || 'Unknown sender')}</strong>
-              ${email
-                ? `<a class="admin-message-email" href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a>`
-                : '<span class="admin-message-email">No email provided</span>'}
-            </div>
-            <time class="admin-message-meta" datetime="${escapeHtml(item.created_at || '')}">${escapeHtml(timestamp)}</time>
+        <article class="admin-message admin-inbox-message admin-message-conversation${isUnread ? ' is-unread' : ''}">
+          <button class="admin-message-row" type="button" data-open-message="${escapeHtml(item.id)}" aria-label="Open message from ${escapeHtml(item.name || 'Unknown sender')}">
+            ${isUnread ? '<span class="admin-message-unread-dot" aria-label="Unread"></span>' : '<span class="admin-message-unread-space" aria-hidden="true"></span>'}
+            <span class="admin-message-avatar" aria-hidden="true">${escapeHtml((item.name || '?').trim().charAt(0).toUpperCase())}</span>
+            <span class="admin-message-summary">
+              <span class="admin-message-summary-head">
+                <strong class="admin-message-name">${escapeHtml(item.name || 'Unknown sender')}</strong>
+                <time class="admin-message-meta" datetime="${escapeHtml(item.created_at || '')}">${escapeHtml(timestamp)}</time>
+              </span>
+              <span class="admin-message-preview">${escapeHtml(preview || 'No message content')}</span>
+              <span class="admin-message-context">
+                <span class="admin-message-topic">${escapeHtml(topic)}</span>
+                ${item.campus ? `<span class="admin-message-campus">${escapeHtml(item.campus)}</span>` : ''}
+              </span>
+            </span>
+            <span class="admin-message-open" aria-hidden="true">›</span>
+          </button>
+          <div class="admin-message-actions">
+            ${email ? `<a class="admin-message-action" href="mailto:${escapeHtml(email)}">Reply</a>` : ''}
+            <button class="admin-message-action" type="button" data-open-message="${escapeHtml(item.id)}">Open</button>
           </div>
-          <div class="admin-message-context">
-            <span class="admin-message-topic">${escapeHtml(topic)}</span>
-            ${item.campus ? `<span class="admin-message-campus">${escapeHtml(item.campus)}</span>` : ''}
-          </div>
-          <p class="admin-message-body">${escapeHtml(item.message)}</p>
         </article>
       `
     }).join('') || `<div class="admin-message-empty">
@@ -618,19 +626,25 @@
     document.getElementById('adminOutbox').innerHTML = sentMessages.map(item => {
       const timestamp = formatMessageTimestamp(item.sent_at)
       return `
-        <article class="admin-message admin-sent-message">
-          <div class="admin-message-head">
-            <div class="admin-message-sender">
-              <strong class="admin-message-name">${escapeHtml(item.recipient_name || 'Unknown recipient')}</strong>
-              <span class="admin-message-email">${escapeHtml(item.recipient_email || 'No email provided')}</span>
-            </div>
-            <time class="admin-message-meta" datetime="${escapeHtml(item.sent_at || '')}">${escapeHtml(timestamp)}</time>
+        <article class="admin-message admin-sent-message admin-message-conversation">
+          <button class="admin-message-row" type="button" data-open-sent-message="${escapeHtml(item.id)}" aria-label="Open sent message to ${escapeHtml(item.recipient_name || 'Unknown recipient')}">
+            <span class="admin-message-unread-space" aria-hidden="true"></span>
+            <span class="admin-message-avatar admin-message-avatar-sent" aria-hidden="true">${escapeHtml((item.recipient_name || '?').trim().charAt(0).toUpperCase())}</span>
+            <span class="admin-message-summary">
+              <span class="admin-message-summary-head">
+                <strong class="admin-message-name">${escapeHtml(item.recipient_name || 'Unknown recipient')}</strong>
+                <time class="admin-message-meta" datetime="${escapeHtml(item.sent_at || '')}">${escapeHtml(timestamp)}</time>
+              </span>
+              <strong class="admin-message-subject">${escapeHtml(item.subject || 'No subject')}</strong>
+              <span class="admin-message-context">
+                <span class="admin-message-delivery">Accepted by email service</span>
+              </span>
+            </span>
+            <span class="admin-message-open" aria-hidden="true">›</span>
+          </button>
+          <div class="admin-message-actions">
+            <button class="admin-message-action" type="button" data-open-sent-message="${escapeHtml(item.id)}">Open</button>
           </div>
-          <div class="admin-message-context">
-            <strong class="admin-message-subject">${escapeHtml(item.subject || 'No subject')}</strong>
-            <span class="admin-message-delivery">Accepted by email service</span>
-          </div>
-          <p class="admin-message-body">${escapeHtml(item.body)}</p>
         </article>
       `
     }).join('') || `<div class="admin-message-empty">
@@ -705,6 +719,41 @@
     activate(tabs[0])
   }
 
+  function setupAdminViewTabs() {
+    document.querySelectorAll('.admin-view-tabs').forEach(tablist => {
+      const tabs = [...tablist.querySelectorAll('[data-admin-view-tab]')]
+      const panelContainer = tablist.parentElement
+      const panels = [...panelContainer.querySelectorAll('[data-admin-view-panel]')]
+      const activate = (tab, focus = false) => {
+        tabs.forEach(item => {
+          const isActive = item === tab
+          item.classList.toggle('is-active', isActive)
+          item.setAttribute('aria-selected', String(isActive))
+          item.tabIndex = isActive ? 0 : -1
+        })
+        panels.forEach(panel => {
+          panel.hidden = panel.dataset.adminViewPanel !== tab.dataset.adminViewTab
+        })
+        if (focus) tab.focus()
+      }
+
+      tabs.forEach((tab, index) => {
+        tab.addEventListener('click', () => activate(tab))
+        tab.addEventListener('keydown', event => {
+          let nextIndex
+          if (event.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length
+          else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + tabs.length) % tabs.length
+          else if (event.key === 'Home') nextIndex = 0
+          else if (event.key === 'End') nextIndex = tabs.length - 1
+          else return
+          event.preventDefault()
+          activate(tabs[nextIndex], true)
+        })
+      })
+      if (tabs[0]) activate(tabs[0])
+    })
+  }
+
   function render() {
     document.getElementById('statAccom').textContent = state.accommodations.length
     document.getElementById('statMarket').textContent = state.marketplace.length
@@ -728,21 +777,15 @@
     document.getElementById('accomTable').innerHTML = accommodations.map(item => `
       <tr>
         <td data-label="Reference"><strong>${escapeHtml(item.reference_code || 'Not assigned')}</strong></td>
-        <td data-label="Title"><strong>${escapeHtml(item.title)}</strong><br><span class="muted small">${escapeHtml([item.room_type, item.description || ''].filter(Boolean).join(' · '))}</span></td>
-        <td data-label="Location">${escapeHtml(item.location)}${item.distance_km != null ? `<br><span class="muted small">${escapeHtml(item.distance_km)} km from campus</span>` : ''}</td>
-        <td data-label="Price">${price(item.price)}</td>
+        <td data-label="Title"><strong>${escapeHtml(item.title)}</strong></td>
         <td data-label="Status"><span class="status-pill status-${escapeHtml(item.status)}">${escapeHtml(item.status)}</span></td>
         <td data-label="Actions">
           <div class="admin-row-actions">
             <button class="admin-link-btn" data-preview-table="accommodations" data-preview-id="${escapeHtml(item.id)}">View</button>
-            <button class="admin-quick-action" data-edit-accommodation="${escapeHtml(item.id)}">Edit</button>
-            ${item.status === 'pending' ? `<button class="admin-approve-btn" data-review-listing="${escapeHtml(item.id)}" data-listing-status="published">Publish</button><button class="admin-reject-btn" data-review-listing="${escapeHtml(item.id)}" data-listing-status="rejected">Reject</button>` : ''}
-            ${['published', 'suspended'].includes(item.status) ? `<button class="admin-quick-action" data-suspend-listing="${escapeHtml(item.id)}" data-listing-table="accommodations" data-listing-status="${item.status === 'published' ? 'suspended' : 'published'}">${item.status === 'published' ? 'Suspend' : 'Unsuspend'}</button>` : ''}
-            <button class="admin-delete" data-table="accommodations" data-id="${escapeHtml(item.id)}">Delete</button>
           </div>
         </td>
       </tr>
-    `).join('') || `<tr><td colspan="6" class="admin-recent-empty">${state.accommodations.length ? 'No listings match these filters.' : 'No listings yet.'}</td></tr>`
+    `).join('') || `<tr><td colspan="4" class="admin-recent-empty">${state.accommodations.length ? 'No listings match these filters.' : 'No listings yet.'}</td></tr>`
 
     const categoryFilter = document.getElementById('marketplaceCategoryFilter').value
     const marketplace = getDirectoryMatches(
@@ -762,20 +805,14 @@
       <tr>
         <td data-label="Reference"><strong>${escapeHtml(item.reference_code || 'Not assigned')}</strong></td>
         <td data-label="Product or service"><strong>${escapeHtml(item.title)}</strong></td>
-        <td data-label="Category">${escapeHtml(item.category)}</td>
-        <td data-label="Seller">${escapeHtml(item.seller_display_name || state.profiles.find(profile => profile.id === item.seller_id)?.full_name || 'CampusAura seller')}</td>
-        <td data-label="Price">${price(item.price)}</td>
         <td data-label="Status"><span class="status-pill status-${escapeHtml(item.status)}">${escapeHtml(item.status)}</span></td>
         <td data-label="Actions">
           <div class="admin-row-actions">
             <button class="admin-link-btn" data-preview-table="marketplace_items" data-preview-id="${escapeHtml(item.id)}">View</button>
-            ${item.status === 'pending' ? `<button class="admin-approve-btn" data-review-listing="${escapeHtml(item.id)}" data-listing-table="marketplace_items" data-listing-status="published">Publish</button><button class="admin-reject-btn" data-review-listing="${escapeHtml(item.id)}" data-listing-table="marketplace_items" data-listing-status="rejected">Reject</button>` : ''}
-            ${['published', 'suspended'].includes(item.status) ? `<button class="admin-quick-action" data-suspend-listing="${escapeHtml(item.id)}" data-listing-table="marketplace_items" data-listing-status="${item.status === 'published' ? 'suspended' : 'published'}">${item.status === 'published' ? 'Suspend' : 'Unsuspend'}</button>` : ''}
-            <button class="admin-delete" data-table="marketplace_items" data-id="${escapeHtml(item.id)}">Delete</button>
           </div>
         </td>
       </tr>
-    `).join('') || `<tr><td colspan="7" class="admin-recent-empty">${state.marketplace.length ? 'No items match these filters.' : 'No items yet.'}</td></tr>`
+    `).join('') || `<tr><td colspan="4" class="admin-recent-empty">${state.marketplace.length ? 'No items match these filters.' : 'No items yet.'}</td></tr>`
 
     const eventQuery = document.getElementById('eventsSearch').value.trim().toLocaleLowerCase()
     const eventFilter = document.getElementById('eventsStatusFilter').value
@@ -795,20 +832,14 @@
     document.getElementById('eventTable').innerHTML = events.map(item => `
       <tr>
         <td data-label="Event"><strong>${escapeHtml(item.title)}</strong></td>
-        <td data-label="Date">${date(item.event_date)}</td>
-        <td data-label="Location">${escapeHtml(item.location)}</td>
-        <td data-label="Organizer">${escapeHtml(item.organizer_name || 'Not provided')}</td>
         <td data-label="Status"><span class="status-pill status-${escapeHtml(item.status)}">${escapeHtml(item.status === 'draft' ? 'Pending review' : item.status)}</span></td>
         <td data-label="Actions">
           <div class="admin-row-actions">
             <button class="admin-link-btn" data-preview-table="events" data-preview-id="${escapeHtml(item.id)}">View</button>
-            ${item.status === 'draft' ? `<button class="admin-approve-btn" data-review-event="${escapeHtml(item.id)}" data-event-status="published">Publish</button><button class="admin-reject-btn" data-review-event="${escapeHtml(item.id)}" data-event-status="cancelled">Reject</button>` : ''}
-            ${['published', 'suspended'].includes(item.status) ? `<button class="admin-quick-action" data-suspend-listing="${escapeHtml(item.id)}" data-listing-table="events" data-listing-status="${item.status === 'published' ? 'suspended' : 'published'}">${item.status === 'published' ? 'Suspend' : 'Unsuspend'}</button>` : ''}
-            <button class="admin-delete" data-table="events" data-id="${escapeHtml(item.id)}">Delete</button>
           </div>
         </td>
       </tr>
-    `).join('') || `<tr><td colspan="6" class="admin-recent-empty">${state.events.length ? 'No events match these filters.' : 'No events yet.'}</td></tr>`
+    `).join('') || `<tr><td colspan="3" class="admin-recent-empty">${state.events.length ? 'No events match these filters.' : 'No events yet.'}</td></tr>`
 
     renderAdminMessages()
 
@@ -1085,7 +1116,10 @@
           max_occupants: Number(document.getElementById('adminAccomOccupants').value || 1),
           transport_details: document.getElementById('adminAccomTransport').value.trim(),
           utilities_included: document.getElementById('adminAccomUtilities').value.split(',').map(value => value.trim()).filter(Boolean),
-          amenities: document.getElementById('adminAccomAmenities').value.split(',').map(value => value.trim()).filter(Boolean)
+          amenities: document.getElementById('adminAccomAmenities').value.split(',').map(value => value.trim()).filter(Boolean),
+          owner_name: document.getElementById('adminAccomOwnerName').value.trim(),
+          owner_phone: document.getElementById('adminAccomOwnerPhone').value.trim(),
+          owner_email: document.getElementById('adminAccomOwnerEmail').value.trim()
         })
         if (error) throw error
         event.target.reset()
@@ -1192,6 +1226,9 @@
         document.getElementById('adminEditAccomTransport').value = item.transport_details || ''
         document.getElementById('adminEditAccomUtilities').value = (item.utilities_included || []).join(', ')
         document.getElementById('adminEditAccomAmenities').value = (item.amenities || []).join(', ')
+        document.getElementById('adminEditAccomOwnerName').value = item.owner_name || ''
+        document.getElementById('adminEditAccomOwnerPhone').value = item.owner_phone || ''
+        document.getElementById('adminEditAccomOwnerEmail').value = item.owner_email || ''
         document.getElementById('adminEditAccomDescription').value = item.description || ''
         document.getElementById('adminAccommodationEditStatus').textContent = ''
         openAdminModal(modal, editButton, document.getElementById('adminEditAccomTitle'))
@@ -1226,6 +1263,9 @@
         transport_details: document.getElementById('adminEditAccomTransport').value.trim(),
         utilities_included: document.getElementById('adminEditAccomUtilities').value.split(',').map(value => value.trim()).filter(Boolean),
         amenities: document.getElementById('adminEditAccomAmenities').value.split(',').map(value => value.trim()).filter(Boolean),
+        owner_name: document.getElementById('adminEditAccomOwnerName').value.trim(),
+        owner_phone: document.getElementById('adminEditAccomOwnerPhone').value.trim(),
+        owner_email: document.getElementById('adminEditAccomOwnerEmail').value.trim(),
         description: document.getElementById('adminEditAccomDescription').value.trim()
       }
 
@@ -1254,10 +1294,35 @@
 
   function setupActions() {
     document.addEventListener('click', async event => {
+      const openMessageButton = event.target.closest('[data-open-message]')
+      if (openMessageButton) {
+        const messageId = String(openMessageButton.dataset.openMessage)
+        const item = state.messages.find(message => String(message.id) === messageId)
+        if (item) {
+          state.readMessageIds.add(messageId)
+          await openDetailModal('contact_submissions', item, openMessageButton)
+          renderAdminMessages()
+        }
+        return
+      }
+
+      const openSentMessageButton = event.target.closest('[data-open-sent-message]')
+      if (openSentMessageButton) {
+        const item = state.outbox.find(message => String(message.id) === String(openSentMessageButton.dataset.openSentMessage))
+        if (item) await openDetailModal('admin_outbox', item, openSentMessageButton)
+        return
+      }
+
       const button = event.target.closest('.admin-delete[data-table]')
       if (button) {
+        if (!window.confirm('Permanently delete this listing? This cannot be undone.')) return
+        button.disabled = true
         const { error } = await client.from(button.dataset.table).delete().eq('id', button.dataset.id)
-        if (error) { setMessage(error.message, true); return }
+        if (error) {
+          setMessage(error.message, true)
+          button.disabled = false
+          return
+        }
         await loadData(); render();
         return
       }
@@ -1526,6 +1591,10 @@
   async function openDetailModal(table, item, trigger) {
     const modal = document.getElementById('adminDetailsModal')
     if (!modal || !item) return
+    modal.classList.toggle(
+      'admin-message-detail-modal',
+      table === 'contact_submissions' || table === 'admin_outbox'
+    )
 
     const kicker = document.getElementById('adminDetailsKicker')
     const title = document.getElementById('adminDetailsTitle')
@@ -1534,7 +1603,22 @@
     const footer = document.getElementById('adminDetailsFooter')
     description.hidden = false
 
-    if (table === 'accommodations') {
+    if (table === 'contact_submissions') {
+      kicker.textContent = 'Incoming message'
+      title.textContent = item.name || 'Contact request'
+      meta.innerHTML = `<strong>${escapeHtml(item.email || 'No email')}</strong><span>•</span><span>${escapeHtml(item.topic || 'General')}</span><span>•</span><span>${escapeHtml(item.campus || 'Campus not provided')}</span>`
+      description.textContent = item.message || 'No message content.'
+      footer.innerHTML = `
+        <span class="detail-chip">Received: ${escapeHtml(item.created_at ? new Date(item.created_at).toLocaleString() : 'Date unavailable')}</span>
+        ${item.email ? `<a class="admin-quick-action" href="mailto:${escapeHtml(String(item.email).replace(/[\r\n]/g, '').trim())}">Reply by email</a>` : ''}
+      `
+    } else if (table === 'admin_outbox') {
+      kicker.textContent = 'Sent message'
+      title.textContent = item.subject || 'No subject'
+      meta.innerHTML = `<strong>${escapeHtml(item.recipient_name || 'Unknown recipient')}</strong><span>•</span><span>${escapeHtml(item.recipient_email || 'No email')}</span><span>•</span><span>${escapeHtml(item.status || 'Accepted')}</span>`
+      description.textContent = item.body || 'No message content.'
+      footer.innerHTML = `<span class="detail-chip">Sent: ${escapeHtml(item.sent_at ? new Date(item.sent_at).toLocaleString() : 'Date unavailable')}</span>`
+    } else if (table === 'accommodations') {
       kicker.textContent = 'Accommodation'
       title.textContent = item.title || 'Accommodation listing'
       const details = [
@@ -1553,31 +1637,40 @@
       meta.innerHTML = `<strong>${escapeHtml(item.location || 'Location unavailable')}</strong><span>•</span><strong>K${Number(item.price || 0).toLocaleString()} / month</strong><span>•</span><span>${escapeHtml(item.status || 'Published')}</span><dl class="admin-property-detail-list">${details.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>`
       description.textContent = item.description || 'No description provided.'
       footer.innerHTML = `
-        <span class="detail-chip">Owner: ${escapeHtml(item.owner_id || 'N/A')}</span>
+        <span class="detail-chip">Owner: ${escapeHtml(item.owner_name || item.owner_id || 'N/A')}</span>
+        ${item.owner_phone ? `<span class="detail-chip">Phone: ${escapeHtml(item.owner_phone)}</span>` : ''}
+        ${item.owner_email ? `<span class="detail-chip">Email: ${escapeHtml(item.owner_email)}</span>` : ''}
         <span class="detail-chip">Image: ${escapeHtml(item.image_url || 'Not supplied')}</span>
         <button class="admin-quick-action" data-edit-accommodation="${escapeHtml(item.id)}">Edit property</button>
+        ${item.status === 'pending' ? `<button class="admin-approve-btn" data-review-listing="${escapeHtml(item.id)}" data-listing-table="accommodations" data-listing-status="published">Publish</button><button class="admin-reject-btn" data-review-listing="${escapeHtml(item.id)}" data-listing-table="accommodations" data-listing-status="rejected">Reject</button>` : ''}
         ${['published', 'suspended'].includes(item.status) ? `<button class="admin-quick-action" data-suspend-listing="${escapeHtml(item.id)}" data-listing-table="accommodations" data-listing-status="${item.status === 'published' ? 'suspended' : 'published'}">${item.status === 'published' ? 'Suspend listing' : 'Restore listing'}</button>` : ''}
+        <button class="admin-delete" data-table="accommodations" data-id="${escapeHtml(item.id)}">Delete</button>
       `
     } else if (table === 'marketplace_items') {
       kicker.textContent = 'Marketplace item'
       title.textContent = item.title || 'Marketplace listing'
-      meta.innerHTML = `<strong>${escapeHtml(item.category || 'General')}</strong><span>•</span><strong>K${Number(item.price || 0).toLocaleString()}</strong><span>•</span><span>${escapeHtml(item.status || 'Published')}</span>`
+      const listingType = item.listing_type || item.type || 'Product'
+      meta.innerHTML = `<strong>${escapeHtml(item.category || 'General')}</strong><span>•</span><strong>K${Number(item.price || 0).toLocaleString()}</strong><span>•</span><span>${escapeHtml(item.status || 'Published')}</span><dl class="admin-property-detail-list"><div><dt>Listing type</dt><dd>${escapeHtml(listingType)}</dd></div><div><dt>Category</dt><dd>${escapeHtml(item.category || 'General')}</dd></div><div><dt>Price</dt><dd>K${Number(item.price || 0).toLocaleString()}</dd></div></dl>`
       description.textContent = item.description || 'No description provided.'
       footer.innerHTML = `
         <span class="detail-chip">Seller: ${escapeHtml(item.seller_display_name || state.profiles.find(profile => profile.id === item.seller_id)?.full_name || 'CampusAura seller')}</span>
         <span class="detail-chip">Seller ID: ${escapeHtml(item.seller_id || 'N/A')}</span>
         <span class="detail-chip">Image: ${escapeHtml(item.image_url || 'Not supplied')}</span>
+        ${item.status === 'pending' ? `<button class="admin-approve-btn" data-review-listing="${escapeHtml(item.id)}" data-listing-table="marketplace_items" data-listing-status="published">Publish</button><button class="admin-reject-btn" data-review-listing="${escapeHtml(item.id)}" data-listing-table="marketplace_items" data-listing-status="rejected">Reject</button>` : ''}
         ${['published', 'suspended'].includes(item.status) ? `<button class="admin-quick-action" data-suspend-listing="${escapeHtml(item.id)}" data-listing-table="marketplace_items" data-listing-status="${item.status === 'published' ? 'suspended' : 'published'}">${item.status === 'published' ? 'Suspend listing' : 'Restore listing'}</button>` : ''}
+        <button class="admin-delete" data-table="marketplace_items" data-id="${escapeHtml(item.id)}">Delete</button>
       `
     } else if (table === 'events') {
       kicker.textContent = 'Campus event'
       title.textContent = item.title || 'Event'
-      meta.innerHTML = `<strong>${escapeHtml(item.location || 'Location unavailable')}</strong><span>•</span><span>${escapeHtml(new Date(item.event_date).toLocaleDateString() || 'Date unavailable')}</span><span>•</span><span>${escapeHtml(item.event_type || 'General')}</span>`
+      meta.innerHTML = `<strong>${escapeHtml(item.location || 'Location unavailable')}</strong><span>•</span><span>${escapeHtml(item.event_date ? new Date(item.event_date).toLocaleString() : 'Date unavailable')}</span><span>•</span><span>${escapeHtml(item.event_type || item.category || 'General')}</span><dl class="admin-property-detail-list"><div><dt>Date and time</dt><dd>${escapeHtml(item.event_date ? new Date(item.event_date).toLocaleString() : 'Date unavailable')}</dd></div><div><dt>Location</dt><dd>${escapeHtml(item.location || 'Location unavailable')}</dd></div><div><dt>Organizer</dt><dd>${escapeHtml(item.organizer_name || item.organizer_id || 'N/A')}</dd></div><div><dt>Event type</dt><dd>${escapeHtml(item.event_type || item.category || 'General')}</dd></div></dl>`
       description.textContent = item.description || 'No event summary provided.'
       footer.innerHTML = `
         <span class="detail-chip">Organizer: ${escapeHtml(item.organizer_name || item.organizer_id || 'N/A')}</span>
         <span class="detail-chip">Image: ${escapeHtml(item.image_url || 'Not supplied')}</span>
+        ${['draft', 'pending'].includes(String(item.status || '').toLowerCase()) ? `<button class="admin-approve-btn" data-review-event="${escapeHtml(item.id)}" data-event-status="published">Publish</button><button class="admin-reject-btn" data-review-event="${escapeHtml(item.id)}" data-event-status="cancelled">Reject</button>` : ''}
         ${['published', 'suspended'].includes(item.status) ? `<button class="admin-quick-action" data-suspend-listing="${escapeHtml(item.id)}" data-listing-table="events" data-listing-status="${item.status === 'published' ? 'suspended' : 'published'}">${item.status === 'published' ? 'Suspend event' : 'Restore event'}</button>` : ''}
+        <button class="admin-delete" data-table="events" data-id="${escapeHtml(item.id)}">Delete</button>
       `
     } else if (table === 'profiles') {
       const verification = state.verification.find(document => document.user_id === item.id)
@@ -1742,13 +1835,28 @@
     if (!client) { setMessage('Supabase is unavailable.', true); return }
     const { data: { session } } = await client.auth.getSession()
     if (!session) { window.location.href = 'auth.html'; return }
-    const profile = await client.from('profiles').select('role').eq('id', session.user.id).single()
+    const profile = await client.from('profiles').select('role, full_name, reference_code').eq('id', session.user.id).single()
     if (profile.error || profile.data?.role !== 'admin') {
       setMessage('This page is restricted to administrators.', true)
       return
     }
     const name = session.user.user_metadata?.full_name || session.user.email
     const displayName = name || 'Admin'
+    const fullName = profile.data.full_name || displayName
+    const initials = fullName
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map(part => part.charAt(0).toUpperCase())
+      .join('')
+    const avatar = document.getElementById('adminAvatar')
+    const profileName = document.getElementById('adminName')
+    const profileSub = document.getElementById('adminProfileSub')
+    if (avatar) avatar.textContent = initials || 'AD'
+    if (profileName) profileName.textContent = fullName
+    if (profileSub) profileSub.textContent = profile.data.reference_code
+      ? `Admin · ${profile.data.reference_code}`
+      : 'Admin team'
     const welcomeHeading = document.querySelector('#panel-dashboard .admin-overview-hero h1')
     if (welcomeHeading) {
       welcomeHeading.textContent = `Welcome back, ${displayName.split(' ')[0]} 👋`
@@ -1762,10 +1870,10 @@
     setupUserList();
     setupAdminEmailComposer()
     setupAdminMessageViews()
+    setupAdminViewTabs()
     try {
       await loadData();
       render();
-      setMessage('Admin access granted. Dashboard is live.');
     }
     catch (error) { setMessage(`Could not load admin data: ${error.message}. Confirm supabase/admin-dashboard-controls.sql has been applied.`, true) }
   }

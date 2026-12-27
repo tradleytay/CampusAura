@@ -998,9 +998,10 @@ function setupListingModals(){
       ].filter(([, value]) => value !== '' && value !== null && value !== undefined)
       meta.innerHTML = `<span>${escapeHtml(item.location)}</span><strong>K${escapeHtml(item.price)} / month</strong><dl class="listing-detail-list">${details.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>`
       const phone = String(item.providerPhone || '').replace(/[^\d+]/g, '')
+      const email = String(item.ownerEmail || '').replace(/[\r\n]/g, '').trim()
       contact.innerHTML = lockedForGuest
         ? `<span>Provider: <strong>${escapeHtml(item.providerName || 'CampusAura provider')}</strong></span><span>Sign in to unlock contact details.</span><a class="btn btn-primary" href="auth.html">Sign in</a>`
-        : `<span>Provider: <strong>${escapeHtml(item.providerName || 'CampusAura provider')}</strong></span><span>Phone: <strong>${escapeHtml(item.providerPhone || 'Phone not provided')}</strong></span>${phone ? `<a class="btn btn-primary" href="tel:${phone}" data-listing-contact data-entity-type="accommodation" data-entity-id="${escapeHtml(item.id)}">Call provider</a>` : ''}`
+        : `<span>Provider: <strong>${escapeHtml(item.providerName || 'CampusAura provider')}</strong></span><span>Phone: <strong>${escapeHtml(item.providerPhone || 'Phone not provided')}</strong></span>${item.ownerEmail ? `<span>Email: <strong>${escapeHtml(item.ownerEmail)}</strong></span>` : ''}${phone ? `<a class="btn btn-primary" href="tel:${phone}" data-listing-contact data-entity-type="accommodation" data-entity-id="${escapeHtml(item.id)}">Call provider</a>` : ''}${email ? `<a class="admin-quick-action" href="mailto:${escapeHtml(email)}" data-listing-contact data-entity-type="accommodation" data-entity-id="${escapeHtml(item.id)}">Email owner</a>` : ''}`
     } else if(type === 'marketplace'){
       kicker.textContent = escapeHtml(item.category || 'Marketplace item')
       meta.innerHTML = `<span>${escapeHtml(item.category || 'Student listing')}</span><strong>K${escapeHtml(item.price)}</strong>`
@@ -1145,7 +1146,7 @@ async function loadSupabaseData(){
   }
 
   const [accommodationsResult, marketplaceResult, eventsResult] = await Promise.all([
-    loadPublishedListings('accommodations', 'id, title, location, price, description, image_url, image_urls, owner_id, created_at, room_type, distance_km, deposit, furnishing, bathroom_type, kitchen_type, utilities_included, amenities, transport_details, available_from, max_occupants'),
+    loadPublishedListings('accommodations', 'id, title, location, price, description, image_url, image_urls, owner_id, owner_name, owner_phone, owner_email, created_at, room_type, distance_km, deposit, furnishing, bathroom_type, kitchen_type, utilities_included, amenities, transport_details, available_from, max_occupants'),
     loadPublishedListings('marketplace_items', 'id, title, price, category, description, image_url, image_urls, seller_id, seller_display_name, created_at'),
     window.campusAuraSupabase
       .from('events')
@@ -1191,8 +1192,9 @@ async function loadSupabaseData(){
       desc: item.description || '',
       publishedAt: item.published_at || null,
       createdAt: item.published_at || item.created_at,
-      providerName: profilesById.get(item.owner_id)?.full_name || 'CampusAura provider',
-      providerPhone: profilesById.get(item.owner_id)?.phone || 'Phone not provided'
+      providerName: item.owner_name || profilesById.get(item.owner_id)?.full_name || 'CampusAura provider',
+      providerPhone: item.owner_phone || profilesById.get(item.owner_id)?.phone || 'Phone not provided',
+      ownerEmail: item.owner_email || ''
     }))
   }
 
